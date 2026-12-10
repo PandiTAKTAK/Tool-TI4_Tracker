@@ -1,0 +1,67 @@
+rules_version = '2';
+
+// TAKTAK Firestore -- shared by beer.taktak.co.uk (Zeta Brew),
+// table.taktak.co.uk (board game shelf) and the TI4 table tracker.
+// One database, one ruleset: whichever repo deploys rules replaces them ALL,
+// so keep this file identical across Tool-Cellar, Tool-Boardgames and
+// Tool-TI4_Tracker.
+//
+// Everything is public to READ (shared house lists). WRITING is limited to
+// editors: people who have a document in the `editors` collection whose id is
+// their Google account email. This is the real enforcement -- the apps hide
+// edit controls from non-editors as a courtesy, but these rules are what
+// actually stop anyone else writing, even if they call Firestore directly.
+//
+// To add an editor: in the Firebase console, Firestore -> Data, create a
+// document in the `editors` collection with the person's email as the Document
+// ID (leave the fields empty). To remove one, delete that document.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // True when the signed-in user's email has a matching editors/{email} doc.
+    function isEditor() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/editors/$(request.auth.token.email));
+    }
+
+    match /beers/{id} {
+      allow read: if true;
+      allow create, update, delete: if isEditor();
+    }
+
+    match /breweries/{name} {
+      allow read: if true;
+      allow write: if isEditor();
+    }
+
+    match /log/{id} {
+      allow read: if true;
+      allow create: if isEditor();
+      allow update: if isEditor();  // editors may mark an entry undone
+      allow delete: if false;       // never hard-delete history
+    }
+
+    // Board game shelf (table.taktak.co.uk). Public read; editors may write.
+    match /games/{id} {
+      allow read: if true;
+      allow create, update, delete: if isEditor();
+    }
+
+    // TI4 table tracker: one document per game night. The TV reads it
+    // signed-out; the phone controller writes as an editor.
+    match /ti4Games/{id} {
+      allow read: if true;
+      allow create, update, delete: if isEditor();
+    }
+
+    // A signed-in user may read ONLY their own editors doc -- enough to learn
+    // whether they themselves are an editor, without seeing anyone else's.
+    // The list itself is managed in the console, never from the app.
+    match /editors/{email} {
+      allow read: if request.auth != null && request.auth.token.email == email;
+      allow write: if false;
+    }
+  }
+}
