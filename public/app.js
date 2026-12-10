@@ -86,19 +86,31 @@ function homeView() {
           <div class="t"><b>${esc(g.name || "Untitled game")}</b>
             <span>Round ${g.round} · ${PHASE_LABEL[g.phase] || ""} · ${new Date(g.updatedAt).toLocaleString()}</span></div>
           <a class="btn sm" href="/tv/${g.id}" data-nav>TV</a>
-          ${editor ? `<a class="btn sm gold" href="/c/${g.id}" data-nav>Control</a>` : ""}
+          ${editor ? `<a class="btn sm gold" href="/c/${g.id}" data-nav>Control</a>
+            <button class="btn sm ghost warn" data-del="${g.id}" data-name="${esc(g.name || "Untitled game")}" aria-label="Delete game">✕</button>` : ""}
         </div>`).join("") : `<p class="empty">No games yet.</p>`}
       </div></div></div>`;
     $("#new") && ($("#new").onclick = () => createGame(newGame({
       name: defaultName(), players: [{}, {}, {}, {}] }), "setup"));
     $("#in") && ($("#in").onclick = () => store.signIn().catch(e => toast(e.message, true)));
     $("#out") && ($("#out").onclick = () => store.signOut());
+    app.querySelectorAll("[data-del]").forEach(b => {
+      b.onclick = () => deleteGame(b.dataset.del, b.dataset.name);
+    });
   };
   current.authRender = render;
   unsub = store.watchRecent(list => { games = list; render(); }, e => toast(e.message, true));
   render();
 }
 const defaultName = () => "Game night " + new Date().toLocaleDateString("en-GB");
+
+/* Permanent: the TV moves on to the next most recent game. */
+async function deleteGame(id, name) {
+  if (!confirm(`Delete "${name}"? This can't be undone.`)) return;
+  if (location.pathname !== "/") go("/");
+  try { await store.remove(id); toast(`Deleted ${name}`); }
+  catch (e) { toast(e.message, true); }
+}
 
 async function createGame(game, tab) {
   const id = uid(6);
@@ -272,6 +284,7 @@ function controlView(id) {
   current.ui = ui;
   current.rerender = render;
   current.undo = () => store.update(id, undo).catch(e => toast(e.message, true));
+  current.remove = () => deleteGame(id, game ? game.name || "Untitled game" : id);
   unsub = store.watchGame(id, g => { game = g; current.game = g; render(); }, e => toast(e.message, true));
   render();
 }
@@ -287,10 +300,11 @@ function argsFor(el) {
   return sub(raw);
 }
 app.addEventListener("click", e => {
-  const el = e.target.closest("[data-act],[data-ui],[data-tab],[data-undo]");
+  const el = e.target.closest("[data-act],[data-ui],[data-tab],[data-undo],[data-remove]");
   if (!el || !current.act || el.matches("select,input")) return;
   if (el.dataset.tab) { current.ui.tab = el.dataset.tab; current.rerender(); scrollTo(0, 0); return; }
   if (el.dataset.undo !== undefined) return current.undo();
+  if (el.dataset.remove !== undefined) return current.remove();
   if (el.dataset.ui !== undefined) { Object.assign(current.ui, argsFor(el)[0]); current.rerender(); return; }
   if (el.dataset.confirm && !confirm(el.dataset.confirm)) return;
   current.act(el.dataset.act, ...argsFor(el));
@@ -496,7 +510,10 @@ function setupTab(g) {
       <div class="row"><label class="check"><input type="checkbox" ${g.exp.pok ? "checked" : ""} data-act="setExp" data-args='["pok","$v"]'>Prophecy of Kings</label>
         <label class="check"><input type="checkbox" ${g.exp.codex ? "checked" : ""} data-act="setExp" data-args='["codex","$v"]'>Codex</label></div></div></div>
     <div class="sec"><h2>Players · seat order clockwise</h2><div class="stack">${rows}
-      ${g.players.length < 8 ? btn("Add player", "addPlayer", [], "") : ""}</div></div>`;
+      ${g.players.length < 8 ? btn("Add player", "addPlayer", [], "") : ""}</div></div>
+    <div class="sec"><h2>Delete</h2><p class="hint" style="margin-bottom:.6rem">Removes this game for good,
+      for clearing out test games. The TV moves on to the next most recent game.</p>
+      <button class="btn warn" data-remove>Delete game</button></div>`;
 }
 
 route();
