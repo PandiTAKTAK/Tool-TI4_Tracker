@@ -71,9 +71,22 @@ Copy it into the other two repos, then deploy it once:
 firebase deploy --only firestore:rules
 ```
 
-For a custom domain (for example `ti4.taktak.co.uk`), add it under Hosting, then add it
-to **Authentication → Settings → Authorized domains** so Google sign-in works.
-If the domain changes, update `TRACKER_URL` in Tool-TI4_Trophy's `index.html`.
+### Domain: ti4.taktak.co.uk
+
+The live address is <https://ti4.taktak.co.uk>, set up the same way as `beer.` and
+`table.`:
+
+- **Hosting → `taktak-ti4` → Add custom domain** → `ti4.taktak.co.uk`.
+- At GoDaddy (DNS for taktak.co.uk), add a **CNAME** record from `ti4` to
+  `taktak-ti4.web.app`, plus any TXT records Firebase asks for. The explicit
+  CNAME overrides the `*.taktak.co.uk` wildcard.
+- **Authentication → Settings → Authorized domains**: add `ti4.taktak.co.uk`
+  and `taktak-ti4.web.app`. Without this, sign-in fails with
+  `auth/unauthorized-domain`. Only the project's default site is authorised
+  automatically.
+
+The Trophy Hall's draft button links here (`TRACKER_URL` in
+Tool-TI4_Trophy's `index.html`). Update it if the domain changes.
 
 Reading is public, so the TV needs no sign-in. Running a game needs a Google
 account listed in `editors`, the same one that edits the cellar.

@@ -1,0 +1,10 @@
+{
+  "name": "ti4-tracker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev-server.mjs",
+    "test": "node --test test/",
+    "deploy": "firebase deploy --only hosting"
+  }
+}
