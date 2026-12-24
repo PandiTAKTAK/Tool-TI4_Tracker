@@ -5,8 +5,12 @@
  * change goes through apply(game, action, ...args): it clones the game, pushes
  * the previous state onto `undo`, runs the action and stamps a log line. The
  * phone sends actions; the TV only ever reads.
+ *
+ * `log` is the last few lines for the screens. `history` is every action of the
+ * whole game, kept compact for post-game stats (see record()).
  */
-import { STRATEGY, PUBLIC_BY_ID, SECRET_BY_ID, LAW_BY_ID, factionByAny } from "./data.js";
+import { STRATEGY, PUBLIC_BY_ID, SECRET_BY_ID, LAW_BY_ID, NOTES, FACTION_NOTES, factionByAny,
+  inPlay } from "./data.js";
 
 export const PHASES = ["setup", "strategy", "action", "status", "agenda"];
 export const PHASE_LABEL = { setup: "Setup", strategy: "Strategy phase",
@@ -27,8 +31,8 @@ export function newGame({ name = "", exp = { pok: true, codex: true }, vpTarget 
     v: 1, name, exp, vpTarget, round: 1, phase: "setup",
     players: ps, speaker: speaker ? speaker.id : null, custodians: null,
     cards: STRATEGY.map(() => ({ holder: null, played: false, tg: 0 })),
-    active: null, publics: [], secrets: [], laws: [],
-    log: [], undo: [], createdAt: Date.now(), updatedAt: Date.now(),
+    active: null, publics: [], secrets: [], laws: [], notes: [], notesMode: "open",
+    log: [], history: [], undo: [], createdAt: Date.now(), updatedAt: Date.now(),
   };
 }
 
@@ -86,6 +90,24 @@ export function turnInfo(g) {
   return { now, next: nxt && now && nxt.id !== now.id ? nxt : null };
 }
 
+/* Every promissory note a player owns, wherever it is now. Faction notes are
+   typed "faction0", "faction1" so they follow the owner's faction. */
+export function notesOf(g, owner) {
+  const p = player(g, owner);
+  if (!p) return [];
+  const own = (FACTION_NOTES[p.faction] || []).map(([name, text], i) =>
+    ({ type: `faction${i}`, name, short: name, text }));
+  return [...NOTES.filter(n => inPlay(n, g.exp)), ...own].map(n => {
+    const out = (g.notes || []).find(x => x.owner === owner && x.type === n.type);
+    return { ...n, owner, holder: out ? out.holder : owner };
+  });
+}
+
+/* Other players' notes this player is holding. Games saved before notes were
+   tracked have no `notes` list. */
+export const notesHeld = (g, id) => (g.notes || []).filter(n => n.holder === id)
+  .map(n => notesOf(g, n.owner).find(x => x.type === n.type)).filter(Boolean);
+
 /* VP broken down by source; total is what the TV shows. */
 export function score(g, id) {
   const pub = g.publics.filter(o => o.scored.includes(id))
@@ -94,10 +116,11 @@ export function score(g, id) {
   const cus = g.custodians === id ? 1 : 0;
   const law = g.laws.filter(l => l.holder === id)
     .reduce((s, l) => s + ((LAW_BY_ID[l.id] || {}).vp || 0), 0);
+  const notes = notesHeld(g, id).reduce((s, n) => s + (n.vp || 0), 0);
   const p = player(g, id);
   const other = p ? p.adjust || 0 : 0;
-  return { public: pub, secret: sec, custodians: cus, laws: law, other,
-    total: pub + sec + cus + law + other };
+  return { public: pub, secret: sec, custodians: cus, laws: law, notes, other,
+    total: pub + sec + cus + law + notes + other };
 }
 
 /* ----------------------------------------------------------------- actions */
@@ -121,6 +144,7 @@ const A = {
     g.publics.forEach(o => { o.scored = o.scored.filter(x => x !== id); });
     g.secrets = g.secrets.filter(s => s.pid !== id);
     g.laws.forEach(l => { if (l.holder === id) l.holder = null; });
+    g.notes = (g.notes || []).filter(n => n.owner !== id && n.holder !== id);
     if (g.speaker === id) g.speaker = g.players[0] ? g.players[0].id : null;
     if (g.custodians === id) g.custodians = null;
     if (g.active === id) g.active = null;
@@ -128,6 +152,8 @@ const A = {
   },
   editPlayer(g, id, patch) {
     const p = player(g, id);
+    if ("faction" in patch && patch.faction !== p.faction)
+      g.notes = (g.notes || []).filter(n => n.owner !== id || !n.type.startsWith("faction"));
     const allowed = ["name", "faction", "colour"];
     for (const k of allowed) if (k in patch) p[k] = patch[k];
     return null;
@@ -228,6 +254,22 @@ const A = {
   },
   unscoreSecret(g, sid) { g.secrets = g.secrets.filter(s => s.id !== sid); return null; },
 
+  /* --- promissory notes */
+  /* Hand a note to anyone; giving it to its owner returns it. In "count" mode
+     the log, which the TV shows, doesn't name notes that are held in secret. */
+  giveNote(g, owner, type, to) {
+    const n = notesOf(g, owner).find(x => x.type === type);
+    if (!n) throw new Error("That note isn't in this game");
+    if (n.holder === to) return null;
+    const from = player(g, n.holder).name, o = player(g, owner).name;
+    g.notes = (g.notes || []).filter(x => !(x.owner === owner && x.type === type));
+    if (to !== owner) g.notes.push({ type, owner, holder: to });
+    const what = g.notesMode === "count" && !n.up ? "a promissory note" : n.name;
+    if (to === owner) return `${what === n.name ? what : "A promissory note"} goes back to ${o}`;
+    return `${from} gives ${player(g, to).name} ${what}${n.holder === owner ? "" : ` (${o}'s)`}`;
+  },
+  setNotesMode(g, mode) { g.notesMode = mode; return null; },
+
   /* --- laws */
   passLaw(g, lid, holder = null, planet = "") {
     if (g.laws.some(l => l.id === lid)) throw new Error("That law is already in play");
@@ -248,23 +290,110 @@ const A = {
 };
 export const ACTIONS = Object.keys(A);
 
-/* Run one action on a copy of `game`; returns the new game. */
+/* Table settings, not play: left out of the history. */
+const NOT_HISTORY = new Set(["rename", "setTarget", "setExp", "setNotesMode", "addPlayer",
+  "editPlayer", "movePlayer"]);
+const totals = g => Object.fromEntries(g.players.map(p => [p.id, score(g, p.id).total]));
+
+/* One history entry. Round, phase and `p` (whose turn it was) are from before
+   the action, so the tap that ends a round belongs to that round. `vp` is
+   everyone's total afterwards, only when it changed.
+   { t: time, r: round, ph: phase, a: action, x: args, p?, m?: log line, vp? } */
+function record(before, after, history, a, args, line) {
+  const e = { t: Date.now(), r: before.round, ph: before.phase, a, x: args.map(v => v ?? null) };
+  if (before.phase === "action" && before.active) e.p = before.active;
+  if (line) e.m = line;
+  const last = history.findLast(h => h.vp), vp = totals(after);
+  if (!last || JSON.stringify(Object.entries(last.vp).sort()) !== JSON.stringify(Object.entries(vp).sort())) e.vp = vp;
+  return e;
+}
+
+/* Run one action on a copy of `game`; returns the new game. Undo snapshots
+   don't carry the history, only its length (`hn`), or the document would balloon. */
 export function apply(game, action, ...args) {
   if (!A[action]) throw new Error(`Unknown action ${action}`);
-  const { undo = [], ...rest } = game;
+  const { undo = [], history = [], ...rest } = game;
   const g = structuredClone(rest);
   const line = A[action](g, ...args);
   if (line) g.log = [{ t: Date.now(), msg: line }, ...(g.log || [])].slice(0, LOG_DEPTH);
-  g.undo = [rest, ...undo].slice(0, UNDO_DEPTH);
+  g.history = NOT_HISTORY.has(action) ? history
+    : [...history, record(rest, g, history, action, args, line)];
+  g.undo = [{ ...rest, hn: history.length }, ...undo].slice(0, UNDO_DEPTH);
   g.updatedAt = Date.now();
   return g;
 }
 
-/* Step back one change. */
+/* Step back one change; it leaves the history too, as if never tapped. */
 export function undo(game) {
   const [prev, ...older] = game.undo || [];
   if (!prev) return game;
-  return { ...prev, undo: older, updatedAt: Date.now() };
+  const { hn, ...state } = prev, history = game.history || [];
+  return { ...state, history: history.slice(0, hn ?? history.length), undo: older, updatedAt: Date.now() };
+}
+
+/* --------------------------------------------------------- post-game stats */
+/* Everyone's VP at the end of each round played: [{ round, vp: {pid: n} }]. */
+export function vpByRound(g) {
+  const out = [];
+  let vp = {};
+  for (const e of g.history || []) {
+    if (e.vp) vp = e.vp;
+    if (e.ph === "setup") continue;
+    const row = out.find(x => x.round === e.r);
+    if (row) row.vp = vp; else out.push({ round: e.r, vp });
+  }
+  return out.sort((a, b) => a.round - b.round);
+}
+
+/* Turns taken in the action phase and time spent on them, per player id. A
+   turn ends on End turn or on passing; time includes any breaks. */
+export function turnStats(g) {
+  const out = Object.fromEntries(g.players.map(p => [p.id, { turns: 0, ms: 0 }]));
+  let start = null;
+  for (const e of g.history || []) {
+    const ends = e.a === "endTurn" || (e.a === "pass" && e.x[0] === e.p);
+    const moves = ends || ["setActive", "setPhase", "startStatus"].includes(e.a);
+    if (e.p && moves) {
+      const s = out[e.p];
+      if (s && start !== null) s.ms += e.t - start;
+      if (s && ends) s.turns += 1;
+    }
+    if (moves || e.a === "startAction") start = e.t;
+  }
+  return out;
+}
+
+/* Plain words for a history entry, including taps that never reach the log. */
+export function describe(g, e) {
+  if (e.m) return e.m;
+  const n = id => (player(g, id) || { name: "Someone" }).name, [x, y] = e.x;
+  return {
+    endTurn: () => `${n(e.p)} ends turn`,
+    setActive: () => `Turn moved to ${n(x)}`,
+    playCard: () => `${STRATEGY[x - 1].name} marked not played`,
+    releaseCard: () => `${STRATEGY[x - 1].name} put back`,
+    togglePublic: () => `${n(y)} un-scores ${(PUBLIC_BY_ID[x] || {}).name}`,
+    unscoreSecret: () => `Un-scored secret: ${(SECRET_BY_ID[x] || {}).name}`,
+    hidePublic: () => `Removed objective: ${(PUBLIC_BY_ID[x] || {}).name}`,
+    custodians: () => "Custodians token cleared",
+    editLaw: () => `Changed law: ${(LAW_BY_ID[x] || {}).name}`,
+    setRound: () => `Round set to ${x}`,
+    setPhase: () => `Phase set to ${PHASE_LABEL[x]}`,
+    removePlayer: () => "Player removed",
+  }[e.a]?.() || e.a;
+}
+
+/* The whole game as a spreadsheet: a row per action, with running VP. */
+export function historyCsv(g) {
+  const q = v => `"${String(v ?? "").replace(/^(?=[=+\-@])/, "'").replace(/"/g, '""')}"`;
+  let vp = {};
+  const rows = (g.history || []).map(e => {
+    if (e.vp) vp = e.vp;
+    return [q(new Date(e.t).toISOString()), e.r, q(e.ph), q(e.p ? (player(g, e.p) || {}).name : ""), q(e.a),
+      q(describe(g, e)), ...g.players.map(p => vp[p.id] ?? 0)].join(",");
+  });
+  return [["time", "round", "phase", "turn", "action", "detail", ...g.players.map(p => `VP ${p.name}`)].map(q).join(","),
+    ...rows].join("\r\n");
 }
 
 /* ----------------------------------------------------------- draft handoff */

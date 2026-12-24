@@ -1,7 +1,8 @@
 // Run with: node --test test/
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newGame, apply, undo, turnOrder, turnInfo, pickOrder, score, decodeDraft } from "../public/logic.js";
+import { newGame, apply, undo, turnOrder, turnInfo, pickOrder, score, decodeDraft,
+  notesOf, notesHeld, vpByRound, turnStats, historyCsv } from "../public/logic.js";
 
 const four = () => newGame({ players: [
   { name: "A", faction: "fs" }, { name: "B", faction: "eh", speaker: true },
@@ -79,7 +80,50 @@ test("score adds publics, secrets, custodians, VP laws and manual", () => {
   g = apply(g, "passLaw", "shard", a);
   g = apply(g, "passLaw", "fleetregs");
   g = apply(g, "adjust", a, 1);
-  assert.deepEqual(score(g, a), { public: 3, secret: 1, custodians: 1, laws: 1, other: 1, total: 7 });
+  assert.deepEqual(score(g, a), { public: 3, secret: 1, custodians: 1, laws: 1, notes: 0, other: 1, total: 7 });
+});
+
+test("notes move between players; Support for the Throne is worth 1 VP while held", () => {
+  let g = four();
+  const [a, b, c] = ids(g);
+  g = apply(g, "giveNote", a, "support", b);
+  assert.match(g.log[0].msg, /^A gives B Support for the Throne$/);
+  assert.equal(score(g, b).total, 1);
+  assert.equal(score(g, a).total, 0);
+  g = apply(g, "giveNote", a, "trade", b);
+  g = apply(g, "giveNote", a, "trade", c);
+  assert.deepEqual(notesHeld(g, b).map(n => n.type), ["support"]);
+  assert.deepEqual(notesHeld(g, c).map(n => n.name), ["Trade Agreement"]);
+  g = apply(g, "giveNote", a, "support", a);
+  assert.equal(score(g, b).total, 0);
+  assert.equal(notesOf(g, a).find(n => n.type === "support").holder, a);
+  g = apply(g, "removePlayer", c);
+  assert.deepEqual(g.notes, []);
+});
+
+test("notes follow faction and expansions, and games saved without notes still work", () => {
+  let g = four();
+  const [a, b] = ids(g);
+  g = apply(g, "giveNote", a, "faction0", b);
+  assert.equal(notesHeld(g, b)[0].name, "Military Support");
+  g = apply(g, "editPlayer", a, { faction: "yt" });
+  assert.deepEqual(notesHeld(g, b), []);
+  assert.ok(notesOf(g, a).some(n => n.type === "alliance"));
+  g = apply(g, "setExp", "pok", false);
+  assert.ok(!notesOf(g, a).some(n => n.type === "alliance"));
+  const { notes, notesMode, ...old } = four();
+  assert.equal(score(old, old.players[0].id).total, 0);
+  const [x, y] = ids(old);
+  assert.equal(notesHeld(apply(old, "giveNote", x, "ceasefire", y), y).length, 1);
+});
+
+test("count mode keeps secret notes out of the log", () => {
+  let g = apply(four(), "setNotesMode", "count");
+  const [a, b] = ids(g);
+  g = apply(g, "giveNote", a, "trade", b);
+  assert.equal(g.log[0].msg, "A gives B a promissory note");
+  g = apply(g, "giveNote", a, "support", b);
+  assert.match(g.log[0].msg, /Support for the Throne/);
 });
 
 test("undo steps back and keeps history bounded", () => {
@@ -92,6 +136,42 @@ test("undo steps back and keeps history bounded", () => {
   for (let i = 0; i < 40; i++) g = apply(g, "adjust", a, 1);
   assert.equal(g.undo.length, 20);
   assert.equal(g.undo[0].undo, undefined, "undo snapshots don't nest");
+});
+
+test("history keeps the whole game, well past the log and undo limits", () => {
+  let g = apply(four(), "startStrategy");
+  const [a, b, c, d] = ids(g);
+  for (let r = 1; r <= 8; r++) {
+    [b, c, d, a, b, c, d, a].forEach((p, i) => { g = apply(g, "takeCard", i + 1, p); });
+    g = apply(g, "startAction");
+    for (let k = 0; k < 80; k++) g = apply(g, "endTurn");
+    for (let k = 0; k < 4; k++) g = apply(g, "pass", g.active);
+    g = apply(g, "startStatus");
+    g = apply(g, "adjust", a, 1);
+    g = apply(g, "nextRound");
+  }
+  assert.equal(g.history.length, 1 + 8 * (8 + 1 + 80 + 4 + 3));
+  assert.equal(g.log.length, 30);
+  assert.deepEqual(vpByRound(g).map(x => x.vp[a]), [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.equal(Object.values(turnStats(g)).reduce((s, x) => s + x.turns, 0), 8 * 84);
+  assert.ok(JSON.stringify(g).length < 300_000, "far below Firestore's 1 MiB document limit");
+  assert.ok(g.undo.every(u => !u.history), "undo snapshots stay small");
+  assert.equal(historyCsv(g).split("\r\n").length, g.history.length + 1);
+});
+
+test("undo takes the mistake out of the history; older games start recording", () => {
+  let g = apply(four(), "startStrategy");
+  const [a] = ids(g);
+  g = apply(g, "adjust", a, 1);
+  g = apply(g, "rename", "x");
+  assert.equal(g.history.length, 2);
+  g = undo(undo(g));
+  assert.equal(g.history.length, 1);
+  assert.ok(!("hn" in g));
+  const { history, ...old } = four();
+  const o = apply(old, "adjust", old.players[0].id, 1);
+  assert.equal(o.history.length, 1);
+  assert.equal(undo(o).history.length, 0);
 });
 
 test("draft links decode to players with faction offers", () => {
