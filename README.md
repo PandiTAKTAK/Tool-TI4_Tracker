@@ -5,16 +5,18 @@ from your phone. Every tap shows on the TV within a second.
 
 - **TV** (`/tv`): scores, strategy cards (primary, secondary, who holds each,
   played or not, trade goods on unpicked cards), whose turn it is and who is
-  next, public objectives with who scored them, scored secrets, and laws in play.
+  next, public objectives with who scored them, scored secrets, laws in play, and who holds whose promissory notes.
 - **Controller** (`/c/<id>`): phone screen for picking strategy cards, ending
   turns, passing, scoring, revealing objectives and passing laws. Undo works on
   everything.
+- **Stats** (`/s/<id>`): VP timeline, VP by round, turns and turn time, and every
+  action of the game. Downloads as CSV (a row per action with running VP) or JSON.
 - **Draft handoff**: the Trophy Hall's *Start game in tracker* button opens
   `/new#…` with each player's name, offered factions and the speaker already
   filled in.
 
 Base game, Prophecy of Kings and Codex are supported. Scores add themselves up
-from objectives, the custodians token and VP-giving laws (Shard of the Throne,
+from objectives, the custodians token, Support for the Throne and VP-giving laws (Shard of the Throne,
 Crown of Emphidia, Holy Planet of Ixth, Political Censure). Use *+1 other* for
 anything else, such as Imperial on Mecatol, relics or Mutiny.
 

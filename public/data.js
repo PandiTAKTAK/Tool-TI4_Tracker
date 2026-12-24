@@ -61,27 +61,35 @@ export const colourHex = key => (COLOURS.find(c => c.key === key) || COLOURS[5])
 
 export const STRATEGY = [
   { n: 1, name: "Leadership", hex: "#d8412f",
+    short: ["+3 tokens, +1 per 3 influence", "+1 token per 3 influence"],
     primary: "Gain 3 command tokens. Spend influence: +1 token per 3.",
     secondary: "Spend influence: +1 command token per 3." },
   { n: 2, name: "Diplomacy", hex: "#ea8a2a",
+    short: ["Lock a system, ready 2 planets", "Ready 2 planets"],
     primary: "Lock others out of a system with your planet (not Mecatol). Ready 2 planets.",
     secondary: "Strategy token: ready 2 planets." },
   { n: 3, name: "Politics", hex: "#e6c33a",
+    short: ["New speaker, 2 action cards, see 2 agendas", "2 action cards"],
     primary: "Give the speaker token away. Draw 2 action cards. Look at the top 2 agendas.",
     secondary: "Strategy token: draw 2 action cards." },
   { n: 4, name: "Construction", hex: "#3da35a",
+    short: ["PDS or dock, then a PDS", "PDS or dock"],
     primary: "Place a PDS or space dock, then a PDS.",
     secondary: "Strategy token in a system: place a PDS or space dock there." },
   { n: 5, name: "Trade", hex: "#2aa69a",
+    short: ["+3 TG, replenish, waive costs", "Replenish commodities"],
     primary: "Gain 3 trade goods. Replenish commodities. Waive others' secondary cost.",
     secondary: "Strategy token: replenish commodities." },
   { n: 6, name: "Warfare", hex: "#3d7fd3",
+    short: ["Lift 1 token, redistribute", "Produce at home"],
     primary: "Take 1 command token off the board and keep it. Redistribute tokens.",
     secondary: "Strategy token: produce at a home system space dock." },
   { n: 7, name: "Technology", hex: "#3150b3",
+    short: ["1 tech, 2nd for 6 resources", "1 tech for 4 resources"],
     primary: "Research 1 tech. Spend 6 resources to research another.",
     secondary: "Strategy token + 4 resources: research 1 tech." },
   { n: 8, name: "Imperial", hex: "#7c4cb8",
+    short: ["Score a public. Mecatol: +1 VP, else a secret", "Draw a secret"],
     primary: "Score 1 public objective. +1 VP if you hold Mecatol, otherwise draw a secret.",
     secondary: "Strategy token: draw 1 secret objective." },
 ];
@@ -223,6 +231,50 @@ export const LAWS = [
   lw("repgov", "Representative Government", "pok", null, "One vote each; no extra votes from abilities"),
   lw("warrant", "Search Warrant", "pok", "player", "Holder draws 2 secrets and plays them face up"),
 ];
+
+/* Promissory notes every player starts with. `up` notes go face up in front of
+   whoever receives them, so they are never secret. vp: what the holder gains. */
+export const NOTES = [
+  { type: "support", name: "Support for the Throne", short: "Support", exp: "base", up: true, vp: 1,
+    text: "Holder +1 VP. Goes back if they activate a system with the owner's units" },
+  { type: "alliance", name: "Alliance", short: "Alliance", exp: "pok", up: true,
+    text: "Use the owner's commander. Goes back if you activate a system with their units" },
+  { type: "trade", name: "Trade Agreement", short: "Trade", exp: "base",
+    text: "Take the owner's commodities when they replenish" },
+  { type: "ceasefire", name: "Ceasefire", short: "Ceasefire", exp: "base",
+    text: "Stop the owner moving into a system with your units after they activate it" },
+  { type: "secret", name: "Political Secret", short: "Political", exp: "base",
+    text: "Owner can't vote, play action cards or use faction abilities on one agenda" },
+];
+/* Each faction's own notes, by slug. Empyrean has two. */
+export const FACTION_NOTES = {
+  ab: [["Stymie", "After a rival moves into your system, put their token in a non-home system"]],
+  bl: [["War Funding", "Reroll dice in a space combat, theirs and yours"]],
+  cs: [["Ragh's Call", "Send Saar ground forces away from a planet you are landing on"]],
+  mu: [["Fires of the Gashlai", "Action: gain your war sun tech, at a cost to Muaat's fleet pool"]],
+  eh: [["Trade Convoys", "Trade with players who aren't your neighbours"]],
+  fs: [["Military Support", "At the start of Sol's turn, place 2 infantry"]],
+  gc: [["Creuss Iff", "Place or move a Creuss wormhole token"]],
+  lm: [["Cybernetic Enhancements", "Gain 1 extra command token in the status phase"]],
+  mc: [["Promise of Protection", "Mentak can't Pillage you"]],
+  nc: [["Gift of Prescience", "Take the 0 initiative token for a round"]],
+  nv: [["Antivirus", "Nekro can't copy your technology in combat"]],
+  sn: [["Tekklar Legion", "+1 to your rolls in one invasion combat"]],
+  jn: [["Research Agreement", "Gain a tech Jol-Nar has just researched"]],
+  wn: [["Acquiescence", "Free secondary when Winnu plays a strategy card"]],
+  xk: [["Political Favor", "Swap a revealed agenda for the next one"]],
+  yb: [["Greyfire Mutagen", "Turn 1 enemy infantry into yours in a ground combat"]],
+  yt: [["Spy Net", "Take 1 of Yssaril's action cards"]],
+  af: [["Strike Wing Ambuscade", "1 extra die on a unit ability roll"]],
+  em: [["Blood Pact", "4 extra votes when you vote with Empyrean"],
+    ["Dark Pact", "1 TG each when you give Empyrean your full commodities"]],
+  mg: [["Scepter of Dominion", "Lock Mahact's captured players out of a system"]],
+  nr: [["Black Market Forgery", "Action: 2 matching relic fragments for a relic"]],
+  no: [["The Cavalry", "1 ship fights as the Nomad flagship for a combat"]],
+  tu: [["Terraform", "Attach: planet +1 resource, +1 influence, all traits"]],
+  vc: [["Crucible", "Ignore gravity rift rolls for a movement, +1 more move"]],
+  ck: [["Keleres Rider", "Predict an agenda: 1 action card and 2 TG if right"]],
+};
 
 /* Which cards exist for a game's expansion settings. PoK replaces the base
    Representative Government with its own version. */
