@@ -83,7 +83,10 @@ div.tv{height:100vh;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto
 /* one column has width to spare: name and cards share a line */
 .tv-players:not(.two) .who{display:flex;flex-wrap:wrap;align-items:center;gap:.2em .8em}
 .tv-players:not(.two) .who .chips{margin:0}
-.tv-players:not(.two) :is(.ic,.noic,.vp){grid-row:1/3}
+.tv-players:not(.two) :is(.ic,.noic){grid-column:1;grid-row:1/3}
+.tv-players:not(.two) .who{grid-column:2;grid-row:1}
+.tv-players:not(.two) .pl:not(:has(.notes)) .who{grid-row:1/3}
+.tv-players:not(.two) .vp{grid-column:3;grid-row:1/3}
 .tv-players:not(.two) .notes{grid-column:2;grid-row:2}
 .chip{display:inline-grid;place-items:center;min-width:1.7em;height:1.7em;padding:0 .3em;font-family:var(--display);font-size:.9em;
   background:var(--sc);color:#08101a;font-weight:700}
